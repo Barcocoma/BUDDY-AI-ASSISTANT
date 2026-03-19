@@ -1,0 +1,67 @@
+services:
+  memory-db:
+    image: pgvector/pgvector:pg16
+    restart: always
+    environment:
+      POSTGRES_DB: memory
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - memory-data:/var/lib/postgresql/data
+    ports:
+      - "5435:5432"
+    networks:
+      - gleent-network
+
+  memory-api:
+    build: .
+    image: asia-southeast1-docker.pkg.dev/myassistant-440206/docker-repo/memory-api:v2.0.0
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@memory-db:5432/memory
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+      OPENAI_EMBEDDING_DIMENSION: ${OPENAI_EMBEDDING_DIMENSION:-1536}
+      # Chat model used by Buddy AI (Memory API). You can override this via
+      # an OPENAI_CHAT_MODEL env var on the host if you want a different model.
+      # Using gpt-4o-mini here because it's widely available and supported
+      # by the OpenAI SDK version in this project.
+      OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-gpt-4o-mini}
+      DEFAULT_TOP_K: ${DEFAULT_TOP_K:-5}
+      MAX_TOP_K: ${MAX_TOP_K:-20}
+      IVFFLAT_LISTS: ${IVFFLAT_LISTS:-8}
+      IVFFLAT_PROBES: ${IVFFLAT_PROBES:-8}
+    restart: always
+    depends_on:
+      - memory-db
+    ports:
+    - "8000:8000"
+    command: uvicorn memory_api.app:app --host 0.0.0.0 --port 8000
+    networks:
+      - gleent-network
+
+  pgadmin:
+    image: dpage/pgadmin4:8
+    depends_on:
+      - memory-db
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin}
+      PGADMIN_LISTEN_PORT: 80
+    restart: always
+    ports:
+      - "5051:80"
+    volumes:
+      - pgadmin:/var/lib/pgadmin
+    networks:
+      - gleent-network
+
+volumes:
+  pgadmin:
+  memory-data:
+    external:
+      true
+
+networks:
+  gleent-network:
+    external: true
